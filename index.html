@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AuraScan AR - Futuristic Object Scanner & Shopping Deck</title>
+  
+  <!-- Modern Typography (Orbitron for HUD Headers, Inter for product cards) -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Orbitron:wght@400;500;700;900&display=swap" rel="stylesheet">
+  
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  
+  <!-- TensorFlow.js and COCO-SSD for Client-side AI Object Recognition -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+  
+  <!-- Google <model-viewer> for Stunning WebXR 3D Rotations & Real AR Projection -->
+  <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.5.0/model-viewer.min.js"></script>
+
+  <!-- External Stylesheet -->
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="cyber-grid-bg">
+
+  <!-- Core App Container -->
+  <div class="app-layout">
+    
+    <!-- Top Sci-Fi Header -->
+    <header class="app-header glass-card">
+      <div class="brand">
+        <div class="logo-circle">
+          <i data-lucide="scan-line" class="logo-icon"></i>
+        </div>
+        <div class="brand-text">
+          <h1>AURASCAN <span class="accent-text">AR</span></h1>
+          <span class="hud-sub">AI-POWERED OBJECT DETECTION &amp; RETAIL LINK DECK</span>
+        </div>
+      </div>
+      
+      <!-- HUD Diagnostics Control Panel -->
+      <div class="header-controls">
+        <div class="system-status">
+          <span class="status-indicator online"></span>
+          <span class="term-log font-hud">SYS_ONLINE // FEED_STABLE</span>
+        </div>
+
+        <button id="toggle-audio" class="header-btn" title="Toggle Sound FX">
+          <i data-lucide="volume-2" id="audio-icon"></i>
+          <span class="font-hud">AUDIO: ON</span>
+        </button>
+
+        <button id="btn-history" class="header-btn" title="View Saved Scans">
+          <i data-lucide="history"></i>
+          <span class="font-hud">ARCHIVE</span>
+          <span class="badge" id="history-count">0</span>
+        </button>
+
+        <button id="btn-cart" class="header-btn cart-accent" title="Shopping Bag">
+          <i data-lucide="shopping-bag"></i>
+          <span class="font-hud">BAG</span>
+          <span class="badge" id="cart-count">0</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="workspace-grid">
+      
+      <!-- LEFT PORTAL: Scan & Input Terminal -->
+      <section class="portal-left glass-card">
+        <div class="portal-header">
+          <div class="portal-title">
+            <i data-lucide="camera" class="neon-cyan"></i>
+            <h2 class="font-hud">OBJECT CAPTURE PORTAL</h2>
+          </div>
+          
+          <!-- Mode Toggles (Webcam vs Simulator) -->
+          <div class="tab-controls">
+            <button id="tab-scanner" class="tab-btn active">
+              <i data-lucide="scan"></i> REAL WEBCAM
+            </button>
+            <button id="tab-simulator" class="tab-btn">
+              <i data-lucide="database"></i> SIMULATOR DECK
+            </button>
+          </div>
+        </div>
+
+        <!-- Content Area -->
+        <div class="portal-body">
+          
+          <!-- View 1: Real-time Camera Scanner -->
+          <div id="view-scanner" class="scanner-view-wrapper active">
+            
+            <div class="scanner-terminal">
+              <!-- Live Video Stream -->
+              <video id="webcam" autoplay playsinline muted></video>
+              
+              <!-- Sci-Fi Canvas overlay -->
+              <canvas id="scanner-canvas"></canvas>
+
+              <!-- Loading overlay -->
+              <div id="scanner-loader" class="scanner-overlay loader-overlay hidden">
+                <div class="cyber-spinner"></div>
+                <h3 class="font-hud neon-cyan">LOADING COCO-SSD AI ENGINE...</h3>
+                <p>Initializing high-speed computer vision parameters.</p>
+              </div>
+
+              <!-- Permission Prompt overlay -->
+              <div id="scanner-prompt" class="scanner-overlay">
+                <div class="prompt-icon">
+                  <i data-lucide="camera-off" class="neon-pink"></i>
+                </div>
+                <h3 class="font-hud">CAMERA HARDWARE ACCESS</h3>
+                <p>Grant camera permissions to scan real-world chairs, tables, or lamps directly from your workspace.</p>
+                <button id="btn-start-camera" class="cyber-btn neon-border-cyan">
+                  <i data-lucide="shield-check"></i> AUTHORIZE INTERFACE
+                </button>
+                <p class="small-hint mt-2">No webcam? Click "Simulator Deck" above to test immediately!</p>
+              </div>
+            </div>
+
+            <!-- Scanner Actions -->
+            <div class="scanner-action-bar hidden" id="scanner-action-bar">
+              <div class="scanner-status-text">
+                <i data-lucide="aperture" class="neon-cyan rotation"></i>
+                <span class="font-hud text-glow">AIM CAMERA AT CHAIR, TABLE, BOOK, PLANT...</span>
+              </div>
+              <button id="btn-reset-scan" class="action-btn" title="Reset Scanning Targets">
+                <i data-lucide="refresh-cw"></i> RESET CAPTURE
+              </button>
+            </div>
+
+          </div>
+
+          <!-- View 2: Sandbox Room Simulator -->
+          <div id="view-simulator" class="simulator-view-wrapper">
+            <div id="simulator-mount">
+              <!-- Rendered Dynamically via JS -->
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- RIGHT PORTAL: Interactive Product Recognition Dashboard -->
+      <section class="portal-right glass-card">
+        <div class="portal-header">
+          <div class="portal-title">
+            <i data-lucide="cpu" class="neon-purple"></i>
+            <h2 class="font-hud">AI ANALYSIS DECK</h2>
+          </div>
+          <div class="hud-connection">
+            <span class="scan-state-label font-hud" id="hud-scan-state">AWAITING LOCK-ON</span>
+          </div>
+        </div>
+
+        <div class="portal-body flex-col">
+          
+          <!-- STATE 1: Hunting/Idle (Awaiting Scanning Detections) -->
+          <div id="deck-idle" class="deck-state active flex-center">
+            <div class="hud-target-pulse">
+              <div class="pulse-ring ring-1"></div>
+              <div class="pulse-ring ring-2"></div>
+              <div class="pulse-ring ring-3"></div>
+              <i data-lucide="focus" class="hud-focus-icon"></i>
+            </div>
+            <h3 class="font-hud text-glow mt-4">SEARCHING INTERIOR SPACE</h3>
+            <p class="text-muted text-center max-w-sm">
+              Point camera at a furniture item or click a hotspot dot inside the **Simulator Deck** to execute full spatial recognition.
+            </p>
+            <div class="supported-badges mt-4">
+              <span class="tag-badge">Chairs</span>
+              <span class="tag-badge">Tables</span>
+              <span class="tag-badge">Laptops</span>
+              <span class="tag-badge">Smartphones</span>
+              <span class="tag-badge">Plants</span>
+              <span class="tag-badge">Bottles/Mugs</span>
+              <span class="tag-badge">Books</span>
+            </div>
+          </div>
+
+          <!-- STATE 2: Scanned Object Found Dashboard -->
+          <div id="deck-product" class="deck-state">
+            <div class="detected-badge-header">
+              <div class="badge-tag neon-border-purple font-hud">
+                <i data-lucide="check-circle" class="neon-purple"></i> TARGET SECURED
+              </div>
+              <div class="badge-confidence font-hud" id="deck-confidence">
+                CONFIDENCE: 98%
+              </div>
+            </div>
+
+            <!-- Product Card Display Area -->
+            <div class="shop-card-scroller">
+              
+              <!-- 3D / Photo View Switcher -->
+              <div class="product-media-container">
+                
+                <!-- 3D rotatable viewport via Google <model-viewer> -->
+                <div id="media-viewer-3d" class="media-layer active">
+                  <model-viewer 
+                    id="product-3d-frame"
+                    alt="Detected Product 3D Representation"
+                    auto-rotate
+                    camera-controls
+                    ar
+                    ar-modes="webxr scene-viewer quick-look"
+                    shadow-intensity="1"
+                    touch-action="pan-y"
+                    src=""
+                  >
+                    <button slot="ar-button" id="ar-btn" class="ar-floating-button font-hud">
+                      <i data-lucide="box"></i> PROMPT REAL AR VIEW
+                    </button>
+                  </model-viewer>
+                </div>
+
+                <!-- High-res Unsplash Photo Layer (Backup & Primary Visual) -->
+                <div id="media-viewer-photo" class="media-layer">
+                  <img id="product-photo-img" src="" alt="Product Photograph">
+                </div>
+
+                <div class="media-controls">
+                  <button id="btn-toggle-3d" class="media-toggle-btn active" title="View 3D Model">
+                    <i data-lucide="box-select"></i> 3D MODE
+                  </button>
+                  <button id="btn-toggle-photo" class="media-toggle-btn" title="View Photo">
+                    <i data-lucide="image"></i> PHOTO
+                  </button>
+                </div>
+
+              </div>
+
+              <!-- Product Details -->
+              <div class="product-info-block">
+                <div class="info-top">
+                  <span class="brand-sub font-hud" id="p-brand">ERGOCREST DESIGN</span>
+                  <h3 id="p-name" class="product-title-text">AeroFlow Ergonomic Desk Chair</h3>
+                  <div class="review-row">
+                    <div class="rating-stars" id="p-stars">
+                      <i data-lucide="star" class="star-filled"></i>
+                      <i data-lucide="star" class="star-filled"></i>
+                      <i data-lucide="star" class="star-filled"></i>
+                      <i data-lucide="star" class="star-filled"></i>
+                      <i data-lucide="star" class="star-filled"></i>
+                    </div>
+                    <span class="reviews-count" id="p-reviews">(1,240 detailed reviews)</span>
+                  </div>
+                </div>
+
+                <p id="p-desc" class="product-body-desc">
+                  State-of-the-art office chair featuring high-precision contour support, aerospace grade base alloys, and smart mesh fabric.
+                </p>
+
+                <!-- Product Specifications -->
+                <div class="specs-grid">
+                  <h4 class="font-hud spec-header">SECURED ADVANTAGES:</h4>
+                  <ul id="p-features" class="spec-ul">
+                    <li>3D Adjustable Ergonomic Backrest</li>
+                    <li>Full Lumbar Support Guard</li>
+                    <li>Premium Recyclable Polymers</li>
+                  </ul>
+                </div>
+
+                <!-- Live Price Tick Deck -->
+                <div class="pricing-deck glass-card">
+                  <div class="pricing-term">
+                    <span class="font-hud term-label">VALUATION_USD</span>
+                    <span class="product-price font-hud neon-cyan" id="p-price">$349.99</span>
+                  </div>
+                  <div class="pricing-badge">
+                    <span class="neon-emerald-pulse"></span>
+                    <span class="font-hud text-emerald">BEST PRICE LOCKED</span>
+                  </div>
+                </div>
+
+              </div>
+
+            </div>
+
+            <!-- Footer Action Triggers -->
+            <div class="deck-action-buttons">
+              <!-- Crucial Request Element: Real Purchase Redirection Link! -->
+              <a id="btn-purchase-direct" href="#" target="_blank" class="purchase-btn cyber-btn glowing-purple-btn font-hud">
+                <i data-lucide="external-link"></i> ACQUIRE FROM MERCHANT
+              </a>
+              
+              <div class="aux-actions">
+                <button id="btn-add-bag" class="aux-btn font-hud">
+                  <i data-lucide="shopping-cart"></i> ADD TO BAG
+                </button>
+                <button id="btn-save-archive" class="aux-btn font-hud">
+                  <i data-lucide="bookmark"></i> ARCHIVE SCAN
+                </button>
+              </div>
+            </div>
+
+          </div>
+
+        </div>
+      </section>
+
+    </main>
+
+  </div>
+
+  <!-- OVERLAY PANEL 1: Scan Archive Log (Bookmark history) -->
+  <div id="overlay-history" class="cyber-overlay-panel">
+    <div class="overlay-card glass-card">
+      <div class="overlay-header">
+        <div class="header-left">
+          <i data-lucide="database" class="neon-cyan"></i>
+          <h3 class="font-hud">SECURED SCANS CACHE</h3>
+        </div>
+        <button class="close-overlay-btn" id="btn-close-history">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+
+      <div class="overlay-body">
+        <div id="history-list" class="history-grid-container">
+          <!-- Dynamic History cards -->
+        </div>
+        
+        <!-- Empty cache placeholder -->
+        <div id="history-empty" class="empty-state-view">
+          <i data-lucide="folder-open" class="empty-icon text-muted"></i>
+          <h4 class="font-hud mt-2">ARCHIVE IS EMPTY</h4>
+          <p>Scan objects and click "Archive Scan" to cache key furniture items for instant lookup later.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- OVERLAY PANEL 2: Interactive Cyber Shopping Bag & Mock Checkout -->
+  <div id="overlay-cart" class="cyber-overlay-panel">
+    <div class="overlay-card glass-card">
+      <div class="overlay-header">
+        <div class="header-left">
+          <i data-lucide="shopping-bag" class="neon-emerald"></i>
+          <h3 class="font-hud">YOUR SHOPPING BAG</h3>
+        </div>
+        <button class="close-overlay-btn" id="btn-close-cart">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+
+      <div class="overlay-body">
+        
+        <!-- Split Checkout Layout -->
+        <div class="checkout-layout-grid" id="cart-content-layout">
+          
+          <!-- Left: Shopping List -->
+          <div class="cart-items-panel">
+            <div id="cart-items-list" class="cart-scroll-items">
+              <!-- Dynamically mapped shopping rows -->
+            </div>
+          </div>
+
+          <!-- Right: Summary and Futuristic Mock Form -->
+          <div class="cart-summary-panel glass-card">
+            <h4 class="font-hud summary-title">VALUATION INVOICE</h4>
+            
+            <div class="invoice-summary-rows">
+              <div class="inv-row">
+                <span>Total Items</span>
+                <span id="cart-summary-count">0</span>
+              </div>
+              <div class="inv-row">
+                <span>Shipping &amp; Delivery</span>
+                <span class="text-emerald">FREE (AR SHIPPING)</span>
+              </div>
+              <div class="inv-row">
+                <span>Sales Tax</span>
+                <span id="cart-summary-tax">$0.00</span>
+              </div>
+              <div class="divider-line"></div>
+              <div class="inv-row total-row">
+                <span class="font-hud">GRAND TOTAL</span>
+                <span class="font-hud neon-cyan" id="cart-summary-total">$0.00</span>
+              </div>
+            </div>
+
+            <!-- Elegant Mock Checkout Form -->
+            <form id="checkout-form" class="cyber-form mt-4">
+              <h5 class="font-hud form-section-label">SHIPPING COORDINATES:</h5>
+              <div class="form-group">
+                <label for="c-name" class="font-hud">RECIPIENT NAME</label>
+                <input type="text" id="c-name" placeholder="John Doe" required>
+              </div>
+              <div class="form-group">
+                <label for="c-address" class="font-hud">DELIVERY PROTOCOL / ADDRESS</label>
+                <input type="text" id="c-address" placeholder="1024 Quantum Blvd, Tech City" required>
+              </div>
+              
+              <button type="submit" class="checkout-submit-btn font-hud cyber-btn glowing-emerald-btn">
+                <i data-lucide="check-circle-2"></i> AUTHORIZE AND DISPATCH
+              </button>
+            </form>
+          </div>
+
+        </div>
+
+        <!-- Empty Shopping Bag state -->
+        <div id="cart-empty" class="empty-state-view">
+          <i data-lucide="shopping-cart" class="empty-icon text-muted"></i>
+          <h4 class="font-hud mt-2">SHOPPING BAG EMPTY</h4>
+          <p>Scanned a product? Click "Add to Bag" to trigger a seamless mock-checkout protocol.</p>
+        </div>
+
+        <!-- Success Checkout Overlay -->
+        <div id="checkout-success" class="checkout-success-view hidden">
+          <div class="success-hexagon-pulse">
+            <i data-lucide="badge-check" class="success-icon neon-emerald"></i>
+          </div>
+          <h3 class="font-hud neon-emerald text-glow mt-4">ORDER DISPATCHED SUCCESSFULLY!</h3>
+          <p class="max-w-sm text-center">
+            Your transaction has been authorized on the smart-ledger. Simulated shipping logs have been transmitted to your coordinates!
+          </p>
+          <button id="btn-success-close" class="cyber-btn mt-4">
+            RETURN TO SCANNER
+          </button>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- Notification Toast Node -->
+  <div id="toast-notification" class="toast-hub">
+    <div class="toast-card glass-card">
+      <i data-lucide="bell" id="toast-icon"></i>
+      <span id="toast-msg">SYSTEM LOG UPDATED</span>
+    </div>
+  </div>
+
+  <!-- App Core JS Modules -->
+  <script type="module" src="app.js"></script>
+
+</body>
+</html>
